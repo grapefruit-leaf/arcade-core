@@ -115,6 +115,62 @@ interface BattleshipBoard {
 
 `x` is the column and `y` is the row, both from 0 to 9. `createRandomBoard` calls `random` once per ship to pick one of the legal placements left, so passing a seeded generator always gives the same board.
 
+## Liar's Dice
+
+```ts
+import { isHigherBid, isValidBid, resolveChallenge, rollDice } from '@honglinwei/arcade-core';
+
+const hands = [rollDice(5), rollDice(5), rollDice(5)];
+const allDice = hands.flat();
+
+const previous = { quantity: 3, face: 4 };
+const next = { quantity: 3, face: 6 };
+isValidBid(next, allDice.length) && isHigherBid(next, previous); // true
+
+resolveChallenge(next, allDice); // { count: 4, loser: 'challenger' } when four dice show a 6 or a 1
+```
+
+The rules: each player starts with `DICE_PER_PLAYER` (5) dice. Ones are wild, so they count as every face and a bid
+names a face from `BID_FACES` (2 to 6). A bid raises the last one with more dice of any face, or with as many dice of
+a higher face. A challenge succeeds when the table has fewer matching dice than the bid. There is no "spot on" call.
+
+| Function | Returns |
+| --- | --- |
+| `rollDice(count, random = Math.random)` | `count` dice from 1 to 6. `random` is called once per die. |
+| `isValidBid(bid, totalDice)` | `true` if the quantity is a whole number from 1 to `totalDice` and the face is 2 to 6. |
+| `isHigherBid(bid, previousBid)` | `true` if `bid` raises `previousBid`, or if `previousBid` is `null` (the opening bid). |
+| `countMatching(allDice, face)` | How many dice show `face` or a 1. |
+| `resolveChallenge(bid, allDice)` | `{ count, loser }`: the matching count, and `'challenger'` if the bid stands (`count >= bid.quantity`), otherwise `'bidder'`. |
+
+`MIN_PLAYERS` (3) and `MAX_PLAYERS` (6) are the room sizes the arcade allows.
+
+## Socket protocol
+
+`src/protocol.ts` holds the types the arcade's API, realtime service and frontend share, so the TypeScript compiler
+reports when two of them stop agreeing about a message. Every socket message is `{ type, payload }`:
+
+```ts
+type ClientMessage =
+  | { type: 'auth'; payload: { ticket: string } } // always first
+  | { type: 'join'; payload: { gameId: number } }
+  | { type: 'start'; payload: {} }
+  | { type: 'bid'; payload: Bid }
+  | { type: 'challenge'; payload: {} }
+  | { type: 'joinChat'; payload: {} }
+  | { type: 'chat'; payload: { text: string } }
+  | { type: 'ping'; payload: {} }; // a keepalive, every few minutes
+
+type ServerMessage =
+  | { type: 'room'; payload: RoomState } // what this one viewer may see
+  | { type: 'chatHistory'; payload: { messages: ChatMessage[] } }
+  | { type: 'chat'; payload: ChatMessage }
+  | { type: 'error'; payload: { message: string } };
+```
+
+`RoomState` only fills in `dice` for the viewer's own seat. Everyone's dice become visible in `reveals` once a challenge
+ends a round. `RECONNECT_SECONDS` (30) is how long a player who drops mid-game has to come back, and `MAX_CHAT_LENGTH`
+(500) is the longest chat message.
+
 ## Development
 
 ```sh
@@ -122,6 +178,8 @@ npm install
 npm test
 ```
 
-The source is split into `src/types.ts` (the types), `src/board.ts` (creating and converting 2048 boards), `src/rules.ts` (the 2048 rules) and `src/battleship.ts` (the Battleship rules), and `src/index.ts` re-exports the public API.
+The source is split into `src/types.ts` (the types), `src/board.ts` (creating and converting 2048 boards), `src/rules.ts` (the 2048 rules), `src/battleship.ts` (the Battleship rules), `src/liarsDice.ts` (the Liar's Dice rules) and `src/protocol.ts` (the shared socket and game types), and `src/index.ts` re-exports the public API. Every function is pure: no DOM, Node or framework code, and no input is ever mutated.
+
+`npm run build` emits JavaScript and the `.d.ts` type files to `dist`, which is what gets published.
 
 `npm test` compiles `src` to `dist` and runs `test` with Node's built-in test runner (Node 22.18 or later).
