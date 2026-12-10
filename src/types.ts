@@ -30,3 +30,14 @@ export interface BattleshipBoard {
   readonly ships: readonly Ship[];
   readonly shots: readonly Shot[];
 }
+
+export interface Bid {
+  readonly quantity: number;
+  readonly face: number;
+}
+
+export interface ChallengeResult {
+  /** How many dice on the table show the bid's face or a one. */
+  readonly count: number;
+  readonly loser: 'bidder' | 'challenger';
+}
